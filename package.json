@@ -64,6 +64,7 @@
       "tailscale-api": "./src/tailscale-api.mjs",
       "tailscale-hostname": "./src/tailscale-hostname.mjs"
     },
-    "consumes": []
+    "consumes": [],
+    "mcpPrimitivePrefixes": ["tailscale_"]
   }
 }

@@ -65,6 +65,8 @@
       "tailscale-hostname": "./src/tailscale-hostname.mjs"
     },
     "consumes": [],
-    "mcpPrimitivePrefixes": ["tailscale_"]
+    "mcpPrimitivePrefixes": ["tailscale_"],
+    "connectionKeys": ["tailscale", "tailscaleOauth"],
+    "uiSurface": "bundled-react"
   }
 }

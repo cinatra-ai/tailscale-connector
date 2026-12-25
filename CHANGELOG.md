@@ -34,3 +34,4 @@ project's merged pull request and release-tag history.
 ## Unreleased
 
 - chore: stripped private tracker references from workflow comments; pinned the reusable extension-release workflow to the gated version (release-approval wall); declared `cinatra.consumes` for closure-gate enrollment (#39, #40, #41)
+- Added: the manifest states that the saved connection serves the whole installation (`installationWideConnectionKeys`).

@@ -67,6 +67,7 @@
     "consumes": [],
     "mcpPrimitivePrefixes": ["tailscale_"],
     "connectionKeys": ["tailscale", "tailscaleOauth"],
+    "installationWideConnectionKeys": ["tailscale", "tailscaleOauth"],
     "uiSurface": "bundled-react"
   }
 }

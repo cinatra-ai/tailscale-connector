@@ -24,6 +24,7 @@ import { registerTailscaleConnector, type TailscaleConnectorDeps } from "./deps"
 import {
   getTailscaleConnectionStatus,
   getTailscaleFunnelUrlPreview,
+  getTailscaleFunnelUrlPreviewNotice,
   getTailscaleFunnelUrlPreviewReason,
   TAILSCALE_OAUTH_FLAG_ENV,
 } from "./index";
@@ -180,6 +181,9 @@ export function register(ctx: ExtensionHostContext): void {
       // it's absent, so adding it here is additive: no contract/SDK change,
       // no behavior change for a host that predates this getter.
       getFunnelUrlPreviewReason: () => getTailscaleFunnelUrlPreviewReason(),
+      // OPTIONAL too: the sentence the person reads, so the host holds no text
+      // for a code of this connector (cinatra#4519).
+      getFunnelUrlPreviewNotice: () => getTailscaleFunnelUrlPreviewNotice(),
     },
   });
 }

@@ -15,6 +15,7 @@ import {
   resolveTailscaleTailnet,
   TailscaleApiError,
 } from "./tailscale-api.mjs";
+import { funnelUrlPreviewNotice } from "./funnel-url-preview-notice";
 import {
   classifyDevTailscaleIdentity,
   composeTailscaleFunnelUrl,
@@ -230,6 +231,17 @@ export function getTailscaleFunnelUrlPreviewReason(): string | null {
   const { dbUrl, schema, mainDatabase } = getTailscaleDeps().readDevIsolationInputs();
   const identity = classifyDevTailscaleIdentity({ dbUrl, schema, mainDatabase });
   return identity.ok ? null : identity.code;
+}
+
+/**
+ * Why there is no Funnel URL, as the sentence the person reads (cinatra#4519),
+ * or `null` when there is one.
+ */
+export function getTailscaleFunnelUrlPreviewNotice(): string | null {
+  const { tailnet } = readLocalSettings();
+  const reason = getTailscaleFunnelUrlPreviewReason();
+  if (reason === null && tailnet && tailnet !== "-") return null;
+  return funnelUrlPreviewNotice(reason);
 }
 
 /**

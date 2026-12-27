@@ -9,6 +9,7 @@ import { CardContent, CardFooter } from "@cinatra-ai/design-primitives";
 import { ExternalLink } from "./ui/external-link";
 import { Field, FieldDescription, FieldLabel } from "@cinatra-ai/design-primitives";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@cinatra-ai/design-primitives";
+import { useConnectWindow, type ConnectWindow } from "@cinatra-ai/sdk-ui/connect-window";
 import { useNotify } from "@cinatra-ai/sdk-ui";
 import {
   clearTailscaleConnectionAction,
@@ -64,9 +65,9 @@ type Props = {
   defaultCloneTag: string;
   /** OAuth-client mode is flag-gated; when false the form is API-key-only (unchanged). */
   oauthEnabled?: boolean;
-  /** Nango Connect-UI host URL (`baseURL`) for `@nangohq/frontend` (non-secret). */
+  /** Nango Connect-UI host URL (`baseURL`) (non-secret). */
   oauthBaseUrl?: string;
-  /** Nango API URL (`apiURL`) for `@nangohq/frontend` (non-secret). */
+  /** Nango API URL (`apiURL`) (non-secret). */
   oauthApiUrl?: string;
 };
 
@@ -77,6 +78,7 @@ export function TailscaleConnectForm({
   oauthBaseUrl,
   oauthApiUrl,
 }: Props) {
+  const open = useConnectWindow();
   const { addNotification } = useNotify();
   const [status, setStatus] = useState<TailscaleStatusProp>(initialStatus);
   const [apiKey, setApiKey] = useState("");
@@ -90,52 +92,47 @@ export function TailscaleConnectForm({
 
   const canSubmit =
     apiKey.trim().length > 0 && cloneTag.trim().startsWith("tag:");
-  const canOAuthConnect = cloneTag.trim().startsWith("tag:") && !oauthConnecting;
+  const canOAuthConnect = open !== null && cloneTag.trim().startsWith("tag:") && !oauthConnecting;
 
   // OAuth-client connect: open Nango's hosted Connect UI (an iframe; the
   // operator enters the client_id/secret THERE — it never transits this app),
-  // then persist only the non-secret connection id. `openConnectUI` mounts the
-  // iframe and the session token is fetched and applied immediately after.
+  // then persist only the non-secret connection id. Open the window before
+  // fetching and applying the session token.
   function handleOAuthConnect() {
+    if (!open) return;
     setOauthConnecting(true);
     const tag = cloneTag.trim();
     void (async () => {
-      let connectUI: { setSessionToken: (t: string) => void; close: () => void } | null = null;
+      let connectUI: ConnectWindow | null = null;
       try {
-        const NangoMod = await import("@nangohq/frontend");
-        const Nango = NangoMod.default;
-        const nango = new Nango();
-        // Pass Connect-UI URLs only when configured (self-hosted Nango). When
-        // absent (hosted Nango Cloud), `@nangohq/frontend` defaults to its Cloud
-        // URLs — so we must NOT block on a missing baseURL.
-        connectUI = nango.openConnectUI({
-          ...(oauthBaseUrl ? { baseURL: oauthBaseUrl } : {}),
-          ...(oauthApiUrl ? { apiURL: oauthApiUrl } : {}),
-          onEvent: (event) => {
-            if (event.type === "connect" && event.payload?.connectionId) {
-              const connectionId = event.payload.connectionId;
-              startTransition(async () => {
-                const saved = await saveTailscaleOAuthConnectionAction({ connectionId, cloneTag: tag });
-                if (!saved.ok) {
-                  addNotification({ title: "Tailscale OAuth save failed", body: saved.error, kind: "error" });
-                  return;
-                }
-                setStatus(saved.status);
-                addNotification({
-                  title: "Tailscale connected (OAuth)",
-                  body: "OAuth client connected. Clone auto-tunnels will mint keys via Nango — no 90-day token expiry.",
-                  kind: "success",
-                });
-              });
-              connectUI?.close();
-            } else if (event.type === "error") {
+        // Do not block on a missing URL: the window then uses its hosted default.
+        connectUI = await open({
+          settings: { baseURL: oauthBaseUrl, apiURL: oauthApiUrl },
+          onConnected({ connectionId }) {
+            if (!connectionId) return;
+            startTransition(async () => {
+              const saved = await saveTailscaleOAuthConnectionAction({ connectionId, cloneTag: tag });
+              if (!saved.ok) {
+                addNotification({ title: "Tailscale OAuth save failed", body: saved.error, kind: "error" });
+                return;
+              }
+              setStatus(saved.status);
               addNotification({
-                title: "Tailscale OAuth connection failed",
-                body: "Tailscale OAuth connection did not complete.",
-                kind: "error",
+                title: "Tailscale connected (OAuth)",
+                body: "OAuth client connected. Clone auto-tunnels will mint keys via Nango — no 90-day token expiry.",
+                kind: "success",
               });
-            }
+            });
+            connectUI?.close();
           },
+          onError() {
+            addNotification({
+              title: "Tailscale OAuth connection failed",
+              body: "Tailscale OAuth connection did not complete.",
+              kind: "error",
+            });
+          },
+          onClosed() {},
         });
         const session = await createTailscaleOAuthConnectSessionAction();
         if (!session.ok) {

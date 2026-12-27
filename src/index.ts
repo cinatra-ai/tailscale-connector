@@ -525,8 +525,7 @@ export async function createTailscaleOAuthConnectSession(): Promise<string> {
 }
 
 /**
- * The non-secret Nango Connect-UI base URL + OAuth provider-config-key the
- * browser `@nangohq/frontend` SDK needs. Safe to expose to the client.
+ * Non-secret URLs and OAuth provider config key for the connect window.
  */
 export function getTailscaleOAuthFrontendConfig(): {
   baseURL?: string;

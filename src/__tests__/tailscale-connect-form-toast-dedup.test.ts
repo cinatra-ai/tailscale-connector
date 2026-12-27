@@ -3,14 +3,7 @@
 // destructive `<Alert>` duplicating every error already surfaced via
 // `useNotify().addNotification(...)`. The banner was deleted outright.
 //
-// This repo's vitest is node-environment only (see
-// `tailscale-error-copy.test.ts`) and `@cinatra-ai/sdk-ui` — the host of
-// `useNotify` — is a host-internal peer that isn't installable outside the
-// cinatra monorepo (confirmed: `pnpm install` 404s on `@cinatra-ai/sdk-ui`
-// standalone), so this component can't be mounted in a DOM harness from this
-// repo. Instead this test locks in the two structural invariants a DOM test
-// would otherwise cover: no leftover dead-banner state/markup, and every
-// failure branch that used to feed the banner still reaches a toast.
+// Check the banner and notification branches across both auth modes.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -38,16 +31,16 @@ describe("TailscaleConnectForm toast dedup (S12)", () => {
   });
 
   it("every failed-outcome branch (`!result.ok` / `!saved.ok` / `!session.ok`) still calls addNotification", () => {
-    const failureBranchRe = /if\s*\(!\w+\.ok\)\s*{([\s\S]*?)^ {8}}/gm;
+    const failureBranchRe = /^( +)if\s*\(!\w+\.ok\)\s*{([\s\S]*?)^\1}/gm;
     const branches = [...formSource.matchAll(failureBranchRe)];
     expect(branches.length).toBeGreaterThanOrEqual(4);
-    for (const [, body] of branches) {
+    for (const [, , body] of branches) {
       expect(body).toMatch(/addNotification\(/);
     }
   });
 
   it("the OAuth Connect-UI 'error' event surfaces a toast (previously silent)", () => {
-    const errorEventRe = /event\.type === "error"\)\s*{([\s\S]*?)\n {12}}/;
+    const errorEventRe = /onError\(\)\s*{([\s\S]*?)\n {10}}/;
     const match = formSource.match(errorEventRe);
     expect(match).not.toBeNull();
     expect(match?.[1]).toMatch(/addNotification\(/);

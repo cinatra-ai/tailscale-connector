@@ -65,7 +65,7 @@ export interface TailscaleNangoCapability {
    */
   createConnectSession(connectorKey: "tailscaleOauth"): Promise<string>;
   /**
-   * Nango frontend config for `@nangohq/frontend`'s `openConnectUI`:
+   * Nango connect window settings:
    * `baseURL` = the Connect-UI host (e.g. :3009), `apiURL` = the Nango API
    * (e.g. :3003). Both non-secret.
    */

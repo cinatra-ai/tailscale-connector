@@ -48,6 +48,6 @@ describe("register(ctx) — dev-tunnel-status provider shape", () => {
     // Zero-arg, per the host's optional-getter probe (see cinatra's
     // DevTunnelReasonReader — `getFunnelUrlPreviewReason?: () => unknown`).
     expect((provider.impl.getFunnelUrlPreviewReason as (...a: unknown[]) => unknown).length).toBe(0);
-    expect(typeof provider.impl.getFunnelUrlPreviewNotice).toBe("function");
+    expect(typeof provider.impl.readFunnelUrlPreview).toBe("function");
   });
 });

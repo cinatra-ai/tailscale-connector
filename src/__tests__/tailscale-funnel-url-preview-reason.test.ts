@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   getTailscaleFunnelUrlPreview,
   getTailscaleFunnelUrlPreviewReason,
+  readTailscaleFunnelUrlPreview,
   registerTailscaleConnector,
   _resetTailscaleDepsForTests,
 } from "../index";
@@ -127,5 +128,78 @@ describe("getTailscaleFunnelUrlPreviewReason", () => {
     expect(getTailscaleFunnelUrlPreview()).toBeNull();
     expect(getTailscaleFunnelUrlPreviewReason()).toBe(DEV_TAILSCALE_UNREGISTERED_CODE);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+// cinatra#4519: the host draws this sentence as it is. Before, the host held one
+// text for each code of this connector.
+describe("readTailscaleFunnelUrlPreview", () => {
+  const PASTE = /Paste an externally reachable HTTPS URL below — for example a Funnel you already run on this host\./;
+
+  it.each([undefined, "", "-", "   ", " - "])("names both possible causes while the tailnet is %j", (tailnet) => {
+    registerWith({ tailnet });
+    const { url, notice } = readTailscaleFunnelUrlPreview();
+    expect(url).toBeNull();
+    expect(notice).toMatch(/^No Funnel URL is available for this instance\. The tailnet may not be resolved yet/);
+    expect(notice).toMatch(/does not help in the second case/);
+    expect(notice).toMatch(PASTE);
+  });
+
+  it("explains the missing identity and both ways to get one", () => {
+    registerWith({ tailnet: "my-tailnet" });
+    const { url, notice } = readTailscaleFunnelUrlPreview();
+    expect(url).toBeNull();
+    expect(notice).toMatch(/^This instance has no sanctioned Tailscale identity/);
+    expect(notice).toMatch(/a registered clone, a schema-isolated worktree, or a checkout that explicitly declares itself the dev main/);
+    expect(notice).toMatch(/reconnecting the connector will not change that/);
+    expect(notice).toContain("add CINATRA_DEV_MAIN_DATABASE=<host:port/database> to .env.local");
+    expect(notice).toMatch(/If you run several instances from this machine, run this one as a clone or a worktree instead\.$/);
+    expect(notice).toMatch(PASTE);
+  });
+
+  it("explains conflicting identity signals and adds no further one", () => {
+    registerWith({ tailnet: "my-tailnet" });
+    isolationInputs = { dbUrl: pgUrl("127.0.0.1:5434/cinatra_clone_foo"), schema: "cinatra_lane" };
+    const { url, notice } = readTailscaleFunnelUrlPreview();
+    expect(url).toBeNull();
+    expect(notice).toMatch(/^This instance sets conflicting Tailscale identity signals/);
+    expect(notice).toMatch(/declare exactly one of clone, worktree or main\.$/);
+    expect(notice).not.toContain("CINATRA_DEV_MAIN_DATABASE");
+    expect(notice).toMatch(PASTE);
+  });
+
+  it("answers with the URL and no sentence when there is one", () => {
+    registerWith({ tailnet: "my-tailnet" });
+    isolationInputs = { dbUrl: pgUrl("127.0.0.1:5434/cinatra_clone_foo"), schema: "cinatra" };
+    expect(getTailscaleFunnelUrlPreview()).toBe("https://cinatra-clone-foo.my-tailnet.ts.net");
+    expect(readTailscaleFunnelUrlPreview()).toEqual({ url: "https://cinatra-clone-foo.my-tailnet.ts.net", notice: null });
+  });
+
+  it.each([
+    ["with an identity", { dbUrl: pgUrl("127.0.0.1:5434/cinatra_clone_foo"), schema: "cinatra" }],
+    ["without an identity", {}],
+  ])("answers with one of the two when the tailnet is gone after the first read, %s", (_name, inputs) => {
+    registerWith({ tailnet: "my-tailnet" });
+    isolationInputs = inputs;
+    let reads = 0;
+    CONFIG_STORE = {
+      get tailscale() {
+        reads += 1;
+        return reads === 1 ? { tailnet: "my-tailnet" } : {};
+      },
+    };
+    const { url, notice } = readTailscaleFunnelUrlPreview();
+    expect([url, notice].filter((answer) => answer === null)).toHaveLength(1);
+    expect(reads).toBe(1);
+  });
+
+  it.each(["my-tailnet", "-"])("logs nothing, with the tailnet %s", (tailnet) => {
+    registerWith({ tailnet });
+    const methods = (Object.keys(console) as (keyof Console)[]).filter((name) => typeof console[name] === "function");
+    expect(methods).toEqual(expect.arrayContaining(["debug", "error", "info", "log", "trace", "warn"]));
+    const spies = methods.map((name) => vi.spyOn(console, name as "log").mockImplementation(() => undefined));
+    readTailscaleFunnelUrlPreview();
+    const calls = spies.map((spy) => spy.mock.calls.length);
+    expect(calls.every((count) => count === 0)).toBe(true);
   });
 });

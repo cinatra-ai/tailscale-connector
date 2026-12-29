@@ -15,6 +15,7 @@ import {
   resolveTailscaleTailnet,
   TailscaleApiError,
 } from "./tailscale-api.mjs";
+import { funnelUrlPreviewNotice } from "./funnel-url-preview-notice";
 import {
   classifyDevTailscaleIdentity,
   composeTailscaleFunnelUrl,
@@ -184,22 +185,39 @@ export function getTailscaleDevHostname(): string {
  * this hostname (same pure derivation, same immutable inputs).
  */
 export function getTailscaleFunnelUrlPreview(): string | null {
-  const settings = readLocalSettings();
-  const tailnet = settings.tailnet;
-  if (!tailnet || tailnet === "-") return null;
+  const preview = resolveFunnelUrlPreview();
   // cinatra#2172 — an instance with no sanctioned identity gets NO preview
   // (previously it was shown the reserved main URL, which belongs to another
   // instance). The reason is surfaced rather than swallowed: a silent null
   // here is indistinguishable from "Tailscale not connected yet".
+  if (preview.url === null && preview.code !== null) {
+    console.warn(
+      `[connector-tailscale] no Funnel URL preview: ${preview.code} — ${preview.detail}`,
+    );
+  }
+  return preview.url;
+}
+
+type FunnelUrlPreview =
+  | { url: string }
+  /** `code` is null while the tailnet is not resolved: that cause has no code. */
+  | { url: null; code: string | null; detail: string };
+
+/**
+ * The Funnel URL or the cause why there is none, never neither, from ONE read
+ * of the saved settings. Everything this connector says about the preview is
+ * built on it, so the URL and the cause are judged by the same rule. Logs
+ * nothing.
+ */
+function resolveFunnelUrlPreview(): FunnelUrlPreview {
+  const tailnet = (readLocalSettings().tailnet ?? "").trim();
+  const unresolved = { url: null, code: null, detail: "the tailnet is not resolved" };
+  if (!tailnet || tailnet === "-") return unresolved;
   const { dbUrl, schema, mainDatabase } = getTailscaleDeps().readDevIsolationInputs();
   const identity = classifyDevTailscaleIdentity({ dbUrl, schema, mainDatabase });
-  if (!identity.ok) {
-    console.warn(
-      `[connector-tailscale] no Funnel URL preview: ${identity.code} — ${identity.reason}`,
-    );
-    return null;
-  }
-  return composeTailscaleFunnelUrl(identity.hostname, tailnet);
+  if (!identity.ok) return { url: null, code: identity.code, detail: identity.reason };
+  const url = composeTailscaleFunnelUrl(identity.hostname, tailnet);
+  return url === null ? unresolved : { url };
 }
 
 /**
@@ -210,26 +228,26 @@ export function getTailscaleFunnelUrlPreview(): string | null {
  * cause has no minted code yet; the host's cause-agnostic copy still covers
  * it, see cinatra#2534's `funnel-preview-notice.ts`).
  *
- * A SEPARATE read from `getTailscaleFunnelUrlPreview`, not a cached
- * side-channel of it: both re-run the same pure, no-network identity
- * classification over the same inputs, so calling them independently (as the
- * host's optional-getter probe does — see `register.ts` and cinatra's
- * `dev-tunnel-status.ts`) is consistent FOR THE SAME INPUTS — there is no
- * shared mutable state between the two calls to desync. (Persisted local
- * settings could in principle change between the two calls within one status
- * read; that is not a new risk this getter introduces — `getConnectionStatus`
- * and `getFunnelUrlPreview` already read the same mutable local settings
- * independently of each other today.)
+ * A call of its own, so the saved settings can change between this call and
+ * `getTailscaleFunnelUrlPreview()`. A caller that needs both together uses
+ * `readTailscaleFunnelUrlPreview()`.
  * Additive: no existing export's signature changes, and the host degrades to
  * `null` automatically if this getter is ever absent.
  */
 export function getTailscaleFunnelUrlPreviewReason(): string | null {
-  const settings = readLocalSettings();
-  const tailnet = settings.tailnet;
-  if (!tailnet || tailnet === "-") return null;
-  const { dbUrl, schema, mainDatabase } = getTailscaleDeps().readDevIsolationInputs();
-  const identity = classifyDevTailscaleIdentity({ dbUrl, schema, mainDatabase });
-  return identity.ok ? null : identity.code;
+  const preview = resolveFunnelUrlPreview();
+  return preview.url === null ? preview.code : null;
+}
+
+/**
+ * The Funnel URL, or the sentence the person reads when there is none
+ * (cinatra#4519). One call answers both, so exactly one of the two is null.
+ */
+export function readTailscaleFunnelUrlPreview(): { url: string; notice: null } | { url: null; notice: string } {
+  const preview = resolveFunnelUrlPreview();
+  return preview.url === null
+    ? { url: null, notice: funnelUrlPreviewNotice(preview.code) }
+    : { url: preview.url, notice: null };
 }
 
 /**
